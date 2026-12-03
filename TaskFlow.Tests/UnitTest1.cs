@@ -207,5 +207,24 @@ public async Task DeleteTaskAsync_WhenTaskExists_DeletesTaskAndReturnsTrue()
 
     Assert.Null(deletedTask);
 }
+[Fact]
+public async Task DeleteTaskAsync_WhenTaskDoesNotExist_ReturnsFalse()
+{
+    // Arrange
+    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+    await using var context = new TaskFlowDbContext(options);
+
+    var logger = NullLogger<TaskService>.Instance;
+    var taskService = new TaskService(context, logger);
+
+    // Act
+    var result = await taskService.DeleteTaskAsync(9999);
+
+    // Assert
+    Assert.False(result);
+}
 
 }
