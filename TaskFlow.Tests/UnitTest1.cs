@@ -96,4 +96,82 @@ public async Task CreateTaskAsync_WhenTaskIsValid_PersistsTaskAndReturnsIt()
     Assert.Equal("Write my first meaningful unit tests", persistedTask.Description);
 }
 
+
+[Fact]
+public async Task UpdateTaskAsync_WhenTaskExists_UpdatesAndReturnsTask()
+{
+    // Arrange
+    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+    await using var context = new TaskFlowDbContext(options);
+
+    var existingTask = new TaskItem
+    {
+        Title = "Learn C#",
+        Description = "Learn the fundamentals",
+        IsCompleted = false
+    };
+
+    context.Tasks.Add(existingTask);
+    await context.SaveChangesAsync();
+
+    var logger = NullLogger<TaskService>.Instance;
+    var taskService = new TaskService(context, logger);
+
+    var updatedTask = new TaskItem
+    {
+        Title = "Master C#",
+        Description = "Build production-ready applications",
+        IsCompleted = true
+    };
+
+    // Act
+    var result = await taskService.UpdateTaskAsync(
+        existingTask.Id,
+        updatedTask
+    );
+
+    // Assert
+    Assert.NotNull(result);
+    Assert.Equal("Master C#", result.Title);
+    Assert.Equal("Build production-ready applications", result.Description);
+    Assert.True(result.IsCompleted);
+
+    var persistedTask = await context.Tasks
+        .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+
+    Assert.NotNull(persistedTask);
+    Assert.Equal("Master C#", persistedTask.Title);
+    Assert.Equal("Build production-ready applications", persistedTask.Description);
+    Assert.True(persistedTask.IsCompleted);
+}
+[Fact]
+public async Task UpdateTaskAsync_WhenTaskDoesNotExist_ReturnsNull()
+{
+    // Arrange
+    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+    await using var context = new TaskFlowDbContext(options);
+
+    var logger = NullLogger<TaskService>.Instance;
+    var taskService = new TaskService(context, logger);
+
+    var updatedTask = new TaskItem
+    {
+        Title = "Updated title",
+        Description = "Updated description",
+        IsCompleted = true
+    };
+
+    // Act
+    var result = await taskService.UpdateTaskAsync(9999, updatedTask);
+
+    // Assert
+    Assert.Null(result);
+}
+
 }
