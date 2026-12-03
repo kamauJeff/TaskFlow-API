@@ -1,8 +1,8 @@
-
 using Microsoft.EntityFrameworkCore;
 using TaskFlow.Api.Data;
 using TaskFlow.Api.Exceptions;
 using TaskFlow.Api.Interfaces;
+using TaskFlow.Api.Models;
 using TaskFlow.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +14,10 @@ builder.Services.AddDbContext<TaskFlowDbContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection")
     )
 );
+
+builder.Services
+    .AddIdentityCore<ApplicationUser>()
+    .AddEntityFrameworkStores<TaskFlowDbContext>();
 
 builder.Services.AddScoped<ITaskService, TaskService>();
 
