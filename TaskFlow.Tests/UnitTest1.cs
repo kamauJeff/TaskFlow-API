@@ -173,5 +173,39 @@ public async Task UpdateTaskAsync_WhenTaskDoesNotExist_ReturnsNull()
     // Assert
     Assert.Null(result);
 }
+[Fact]
+public async Task DeleteTaskAsync_WhenTaskExists_DeletesTaskAndReturnsTrue()
+{
+    // Arrange
+    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+    await using var context = new TaskFlowDbContext(options);
+
+    var existingTask = new TaskItem
+    {
+        Title = "Learn Unit Testing",
+        Description = "Test permanent deletion",
+        IsCompleted = false
+    };
+
+    context.Tasks.Add(existingTask);
+    await context.SaveChangesAsync();
+
+    var logger = NullLogger<TaskService>.Instance;
+    var taskService = new TaskService(context, logger);
+
+    // Act
+    var result = await taskService.DeleteTaskAsync(existingTask.Id);
+
+    // Assert
+    Assert.True(result);
+
+    var deletedTask = await context.Tasks
+        .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+
+    Assert.Null(deletedTask);
+}
 
 }
