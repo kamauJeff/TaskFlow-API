@@ -18,6 +18,7 @@ builder.Services.AddDbContext<TaskFlowDbContext>(options =>
     )
 );
 
+
 // ASP.NET Core Identity
 builder.Services
     .AddIdentityCore<ApplicationUser>()
@@ -59,6 +60,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<ITaskService, TaskService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 
 // Global exception handling
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
