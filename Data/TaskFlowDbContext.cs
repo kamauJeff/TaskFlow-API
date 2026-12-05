@@ -14,4 +14,16 @@ public class TaskFlowDbContext : IdentityDbContext<ApplicationUser>
     }
 
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<TaskItem>()
+            .HasOne(task => task.User)
+            .WithMany()
+            .HasForeignKey(task => task.UserId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+    }
 }
