@@ -10,221 +10,359 @@ namespace TaskFlow.Tests;
 
 public class TaskServiceTests
 {
-    [Fact]
-    public async Task GetTaskByIdAsync_WhenTaskExists_ReturnsTask()
+    private const string User1Id = "user-1";
+    private const string User2Id = "user-2";
+
+    private static TaskFlowDbContext CreateContext()
     {
-        // Arrange
         var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-        await using var context = new TaskFlowDbContext(options);
+        return new TaskFlowDbContext(options);
+    }
 
-        var expectedTask = new TaskItem
+    private static async Task SeedUserAsync(
+        TaskFlowDbContext context,
+        string userId)
+    {
+        context.Users.Add(new ApplicationUser
+        {
+            Id = userId,
+            UserName = $"{userId}@example.com",
+            Email = $"{userId}@example.com"
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task<TaskItem> SeedTaskAsync(
+        TaskFlowDbContext context,
+        string userId)
+    {
+        var task = new TaskItem
         {
             Title = "Learn C#",
             Description = "Build my first ASP.NET Core API",
-            IsCompleted = false
+            IsCompleted = false,
+            UserId = userId
         };
 
-        context.Tasks.Add(expectedTask);
+        context.Tasks.Add(task);
         await context.SaveChangesAsync();
 
-        var logger = NullLogger<TaskService>.Instance;
-        var taskService = new TaskService(context, logger);
+        return task;
+    }
+
+    private static TaskService CreateService(TaskFlowDbContext context)
+    {
+        return new TaskService(
+            context,
+            NullLogger<TaskService>.Instance
+        );
+    }
+
+    [Fact]
+    public async Task GetTaskByIdAsync_WhenTaskExists_ReturnsTask()
+    {
+        await using var context = CreateContext();
+
+        await SeedUserAsync(context, User1Id);
+        var expectedTask = await SeedTaskAsync(context, User1Id);
+
+        var taskService = CreateService(context);
 
         // Act
-        var result = await taskService.GetTaskByIdAsync(expectedTask.Id);
+        var result = await taskService.GetTaskByIdAsync(
+            expectedTask.Id,
+            User1Id
+        );
 
         // Assert
         Assert.NotNull(result);
         Assert.Equal(expectedTask.Id, result.Id);
         Assert.Equal("Learn C#", result.Title);
+        Assert.Equal(User1Id, result.UserId);
     }
 
     [Fact]
     public async Task GetTaskByIdAsync_WhenTaskDoesNotExist_ThrowsTaskNotFoundException()
     {
-        // Arrange
-        var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
+        await using var context = CreateContext();
 
-        await using var context = new TaskFlowDbContext(options);
+        await SeedUserAsync(context, User1Id);
 
-        var logger = NullLogger<TaskService>.Instance;
-        var taskService = new TaskService(context, logger);
+        var taskService = CreateService(context);
 
-        // Act & Assert
         await Assert.ThrowsAsync<TaskNotFoundException>(
-            () => taskService.GetTaskByIdAsync(9999)
+            () => taskService.GetTaskByIdAsync(9999, User1Id)
         );
     }
 
-[Fact]
-public async Task CreateTaskAsync_WhenTaskIsValid_PersistsTaskAndReturnsIt()
-{
-    // Arrange
-    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
-
-    await using var context = new TaskFlowDbContext(options);
-
-    var logger = NullLogger<TaskService>.Instance;
-    var taskService = new TaskService(context, logger);
-
-    var newTask = new TaskItem
+    [Fact]
+    public async Task GetTaskByIdAsync_WhenTaskBelongsToAnotherUser_ThrowsTaskNotFoundException()
     {
-        Title = "Learn Unit Testing",
-        Description = "Write my first meaningful unit tests",
-        IsCompleted = false
-    };
+        await using var context = CreateContext();
 
-    // Act
-    var result = await taskService.CreateTaskAsync(newTask);
+        await SeedUserAsync(context, User1Id);
+        await SeedUserAsync(context, User2Id);
 
-    // Assert
-    Assert.NotEqual(0, result.Id);
-    Assert.Equal("Learn Unit Testing", result.Title);
+        var task = await SeedTaskAsync(context, User1Id);
 
-    var persistedTask = await context.Tasks
-        .FirstOrDefaultAsync(task => task.Id == result.Id);
+        var taskService = CreateService(context);
 
-    Assert.NotNull(persistedTask);
-    Assert.Equal("Learn Unit Testing", persistedTask.Title);
-    Assert.Equal("Write my first meaningful unit tests", persistedTask.Description);
-}
+        // User 2 attempts to access User 1's task.
+        await Assert.ThrowsAsync<TaskNotFoundException>(
+            () => taskService.GetTaskByIdAsync(task.Id, User2Id)
+        );
+    }
 
-
-[Fact]
-public async Task UpdateTaskAsync_WhenTaskExists_UpdatesAndReturnsTask()
-{
-    // Arrange
-    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
-
-    await using var context = new TaskFlowDbContext(options);
-
-    var existingTask = new TaskItem
+    [Fact]
+    public async Task GetAllTasksAsync_ReturnsOnlyTasksBelongingToUser()
     {
-        Title = "Learn C#",
-        Description = "Learn the fundamentals",
-        IsCompleted = false
-    };
+        await using var context = CreateContext();
 
-    context.Tasks.Add(existingTask);
-    await context.SaveChangesAsync();
+        await SeedUserAsync(context, User1Id);
+        await SeedUserAsync(context, User2Id);
 
-    var logger = NullLogger<TaskService>.Instance;
-    var taskService = new TaskService(context, logger);
+        await SeedTaskAsync(context, User1Id);
 
-    var updatedTask = new TaskItem
+        context.Tasks.Add(new TaskItem
+        {
+            Title = "Learn TypeScript",
+            Description = "Build applications with TypeScript",
+            UserId = User2Id
+        });
+
+        await context.SaveChangesAsync();
+
+        var taskService = CreateService(context);
+
+        // Act
+        var result = await taskService.GetAllTasksAsync(
+            User1Id,
+            null,
+            null,
+            null,
+            false,
+            1,
+            10
+        );
+
+        // Assert
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.TotalCount);
+        Assert.All(
+            result.Items,
+            task => Assert.Equal(User1Id, task.UserId)
+        );
+    }
+
+    [Fact]
+    public async Task CreateTaskAsync_WhenTaskIsValid_AssignsOwnerAndPersistsTask()
     {
-        Title = "Master C#",
-        Description = "Build production-ready applications",
-        IsCompleted = true
-    };
+        await using var context = CreateContext();
 
-    // Act
-    var result = await taskService.UpdateTaskAsync(
-        existingTask.Id,
-        updatedTask
-    );
+        await SeedUserAsync(context, User1Id);
 
-    // Assert
-    Assert.NotNull(result);
-    Assert.Equal("Master C#", result.Title);
-    Assert.Equal("Build production-ready applications", result.Description);
-    Assert.True(result.IsCompleted);
+        var taskService = CreateService(context);
 
-    var persistedTask = await context.Tasks
-        .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+        var newTask = new TaskItem
+        {
+            Title = "Learn Unit Testing",
+            Description = "Write meaningful unit tests",
+            IsCompleted = false
+        };
 
-    Assert.NotNull(persistedTask);
-    Assert.Equal("Master C#", persistedTask.Title);
-    Assert.Equal("Build production-ready applications", persistedTask.Description);
-    Assert.True(persistedTask.IsCompleted);
-}
-[Fact]
-public async Task UpdateTaskAsync_WhenTaskDoesNotExist_ReturnsNull()
-{
-    // Arrange
-    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
+        // Act
+        var result = await taskService.CreateTaskAsync(
+            newTask,
+            User1Id
+        );
 
-    await using var context = new TaskFlowDbContext(options);
+        // Assert
+        Assert.NotEqual(0, result.Id);
+        Assert.Equal("Learn Unit Testing", result.Title);
+        Assert.Equal(User1Id, result.UserId);
 
-    var logger = NullLogger<TaskService>.Instance;
-    var taskService = new TaskService(context, logger);
+        var persistedTask = await context.Tasks
+            .FirstOrDefaultAsync(task => task.Id == result.Id);
 
-    var updatedTask = new TaskItem
+        Assert.NotNull(persistedTask);
+        Assert.Equal("Learn Unit Testing", persistedTask.Title);
+        Assert.Equal("Write meaningful unit tests", persistedTask.Description);
+        Assert.Equal(User1Id, persistedTask.UserId);
+    }
+
+    [Fact]
+    public async Task UpdateTaskAsync_WhenTaskExists_UpdatesAndReturnsTask()
     {
-        Title = "Updated title",
-        Description = "Updated description",
-        IsCompleted = true
-    };
+        await using var context = CreateContext();
 
-    // Act
-    var result = await taskService.UpdateTaskAsync(9999, updatedTask);
+        await SeedUserAsync(context, User1Id);
+        var existingTask = await SeedTaskAsync(context, User1Id);
 
-    // Assert
-    Assert.Null(result);
-}
-[Fact]
-public async Task DeleteTaskAsync_WhenTaskExists_DeletesTaskAndReturnsTrue()
-{
-    // Arrange
-    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
+        var taskService = CreateService(context);
 
-    await using var context = new TaskFlowDbContext(options);
+        var updatedTask = new TaskItem
+        {
+            Title = "Master C#",
+            Description = "Build production-ready applications",
+            IsCompleted = true
+        };
 
-    var existingTask = new TaskItem
+        // Act
+        var result = await taskService.UpdateTaskAsync(
+            existingTask.Id,
+            updatedTask,
+            User1Id
+        );
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal("Master C#", result.Title);
+        Assert.Equal("Build production-ready applications", result.Description);
+        Assert.True(result.IsCompleted);
+        Assert.Equal(User1Id, result.UserId);
+
+        var persistedTask = await context.Tasks
+            .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+
+        Assert.NotNull(persistedTask);
+        Assert.Equal("Master C#", persistedTask.Title);
+        Assert.Equal("Build production-ready applications", persistedTask.Description);
+        Assert.True(persistedTask.IsCompleted);
+    }
+
+    [Fact]
+    public async Task UpdateTaskAsync_WhenTaskBelongsToAnotherUser_ReturnsNull()
     {
-        Title = "Learn Unit Testing",
-        Description = "Test permanent deletion",
-        IsCompleted = false
-    };
+        await using var context = CreateContext();
 
-    context.Tasks.Add(existingTask);
-    await context.SaveChangesAsync();
+        await SeedUserAsync(context, User1Id);
+        await SeedUserAsync(context, User2Id);
 
-    var logger = NullLogger<TaskService>.Instance;
-    var taskService = new TaskService(context, logger);
+        var existingTask = await SeedTaskAsync(context, User1Id);
 
-    // Act
-    var result = await taskService.DeleteTaskAsync(existingTask.Id);
+        var taskService = CreateService(context);
 
-    // Assert
-    Assert.True(result);
+        var updatedTask = new TaskItem
+        {
+            Title = "Unauthorized update",
+            Description = "This should not be saved",
+            IsCompleted = true
+        };
 
-    var deletedTask = await context.Tasks
-        .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+        // User 2 attempts to update User 1's task.
+        var result = await taskService.UpdateTaskAsync(
+            existingTask.Id,
+            updatedTask,
+            User2Id
+        );
 
-    Assert.Null(deletedTask);
-}
-[Fact]
-public async Task DeleteTaskAsync_WhenTaskDoesNotExist_ReturnsFalse()
-{
-    // Arrange
-    var options = new DbContextOptionsBuilder<TaskFlowDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
+        Assert.Null(result);
 
-    await using var context = new TaskFlowDbContext(options);
+        // Verify that the original task was not changed.
+        var persistedTask = await context.Tasks
+            .FirstAsync(task => task.Id == existingTask.Id);
 
-    var logger = NullLogger<TaskService>.Instance;
-    var taskService = new TaskService(context, logger);
+        Assert.Equal("Learn C#", persistedTask.Title);
+        Assert.False(persistedTask.IsCompleted);
+        Assert.Equal(User1Id, persistedTask.UserId);
+    }
 
-    // Act
-    var result = await taskService.DeleteTaskAsync(9999);
+    [Fact]
+    public async Task UpdateTaskAsync_WhenTaskDoesNotExist_ReturnsNull()
+    {
+        await using var context = CreateContext();
 
-    // Assert
-    Assert.False(result);
-}
+        await SeedUserAsync(context, User1Id);
 
+        var taskService = CreateService(context);
+
+        var updatedTask = new TaskItem
+        {
+            Title = "Updated title",
+            Description = "Updated description",
+            IsCompleted = true
+        };
+
+        var result = await taskService.UpdateTaskAsync(
+            9999,
+            updatedTask,
+            User1Id
+        );
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task DeleteTaskAsync_WhenTaskExists_DeletesTaskAndReturnsTrue()
+    {
+        await using var context = CreateContext();
+
+        await SeedUserAsync(context, User1Id);
+        var existingTask = await SeedTaskAsync(context, User1Id);
+
+        var taskService = CreateService(context);
+
+        // Act
+        var result = await taskService.DeleteTaskAsync(
+            existingTask.Id,
+            User1Id
+        );
+
+        // Assert
+        Assert.True(result);
+
+        var deletedTask = await context.Tasks
+            .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+
+        Assert.Null(deletedTask);
+    }
+
+    [Fact]
+    public async Task DeleteTaskAsync_WhenTaskBelongsToAnotherUser_ReturnsFalse()
+    {
+        await using var context = CreateContext();
+
+        await SeedUserAsync(context, User1Id);
+        await SeedUserAsync(context, User2Id);
+
+        var existingTask = await SeedTaskAsync(context, User1Id);
+
+        var taskService = CreateService(context);
+
+        // User 2 attempts to delete User 1's task.
+        var result = await taskService.DeleteTaskAsync(
+            existingTask.Id,
+            User2Id
+        );
+
+        Assert.False(result);
+
+        // Verify that the task still exists.
+        var persistedTask = await context.Tasks
+            .FirstOrDefaultAsync(task => task.Id == existingTask.Id);
+
+        Assert.NotNull(persistedTask);
+        Assert.Equal(User1Id, persistedTask.UserId);
+    }
+
+    [Fact]
+    public async Task DeleteTaskAsync_WhenTaskDoesNotExist_ReturnsFalse()
+    {
+        await using var context = CreateContext();
+
+        await SeedUserAsync(context, User1Id);
+
+        var taskService = CreateService(context);
+
+        var result = await taskService.DeleteTaskAsync(
+            9999,
+            User1Id
+        );
+
+        Assert.False(result);
+    }
 }
