@@ -1,4 +1,6 @@
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TaskFlow.Api.DTOs;
 using TaskFlow.Api.Interfaces;
@@ -6,6 +8,7 @@ using TaskFlow.Api.Models;
 
 namespace TaskFlow.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class TasksController : ControllerBase
@@ -25,13 +28,20 @@ public class TasksController : ControllerBase
         [FromQuery] bool descending = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10)
-    {          
-        
-        // Validate and normalize pagination parameters
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            return Unauthorized();
+        }
+
+        // Validate and normalize pagination parameters.
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var result = await _taskService.GetAllTasksAsync(
+            userId,
             isCompleted,
             search,
             sortBy,
@@ -54,19 +64,32 @@ public class TasksController : ControllerBase
         return Ok(response);
     }
 
-    [HttpGet("{id}")]
     [HttpGet("{id:int}")]
-public async Task<IActionResult> GetTaskById(int id)
-{
-    var task = await _taskService.GetTaskByIdAsync(id);
+    public async Task<IActionResult> GetTaskById(int id)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-    return Ok(MapToResponseDto(task));
-}
+        if (string.IsNullOrEmpty(userId))
+        {
+            return Unauthorized();
+        }
+
+        var task = await _taskService.GetTaskByIdAsync(id, userId);
+
+        return Ok(MapToResponseDto(task));
+    }
 
     [HttpPost]
     public async Task<IActionResult> CreateTask(
         [FromBody] CreateTaskDto request)
     {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            return Unauthorized();
+        }
+
         var task = new TaskItem
         {
             Title = request.Title,
@@ -75,7 +98,7 @@ public async Task<IActionResult> GetTaskById(int id)
             CreatedAt = DateTime.UtcNow
         };
 
-        var createdTask = await _taskService.CreateTaskAsync(task);
+        var createdTask = await _taskService.CreateTaskAsync(task, userId);
         var response = MapToResponseDto(createdTask);
 
         return CreatedAtAction(
@@ -85,11 +108,18 @@ public async Task<IActionResult> GetTaskById(int id)
         );
     }
 
-    [HttpPut("{id}")]
+    [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateTask(
         int id,
         [FromBody] UpdateTaskDto request)
     {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            return Unauthorized();
+        }
+
         var updatedTask = new TaskItem
         {
             Title = request.Title,
@@ -97,7 +127,11 @@ public async Task<IActionResult> GetTaskById(int id)
             IsCompleted = request.IsCompleted
         };
 
-        var task = await _taskService.UpdateTaskAsync(id, updatedTask);
+        var task = await _taskService.UpdateTaskAsync(
+            id,
+            updatedTask,
+            userId
+        );
 
         if (task == null)
         {
@@ -107,10 +141,17 @@ public async Task<IActionResult> GetTaskById(int id)
         return Ok(MapToResponseDto(task));
     }
 
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:int}")]
     public async Task<IActionResult> DeleteTask(int id)
     {
-        var deleted = await _taskService.DeleteTaskAsync(id);
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            return Unauthorized();
+        }
+
+        var deleted = await _taskService.DeleteTaskAsync(id, userId);
 
         if (!deleted)
         {

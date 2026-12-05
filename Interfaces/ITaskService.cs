@@ -6,6 +6,7 @@ namespace TaskFlow.Api.Interfaces;
 public interface ITaskService
 {
     Task<(List<TaskItem> Items, int TotalCount)> GetAllTasksAsync(
+        string userId,
         bool? isCompleted,
         string? search,
         string? sortBy,
@@ -14,10 +15,15 @@ public interface ITaskService
         int pageSize
     );
 
-Task<TaskItem> GetTaskByIdAsync(int id);
-    Task<TaskItem> CreateTaskAsync(TaskItem task);
+    Task<TaskItem> GetTaskByIdAsync(int id, string userId);
 
-    Task<TaskItem?> UpdateTaskAsync(int id, TaskItem updatedTask);
+    Task<TaskItem> CreateTaskAsync(TaskItem task, string userId);
 
-    Task<bool> DeleteTaskAsync(int id);
+    Task<TaskItem?> UpdateTaskAsync(
+        int id,
+        TaskItem updatedTask,
+        string userId
+    );
+
+    Task<bool> DeleteTaskAsync(int id, string userId);
 }
