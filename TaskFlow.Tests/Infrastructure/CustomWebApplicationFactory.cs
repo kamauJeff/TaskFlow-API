@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaskFlow.Api.Data;
@@ -19,7 +20,6 @@ public class CustomWebApplicationFactory
     {
         builder.UseEnvironment("Testing");
 
-        // Supply JWT settings specifically for the test host.
         var jwtKey = Convert.ToBase64String(
             System.Security.Cryptography.RandomNumberGenerator.GetBytes(64)
         );
@@ -29,12 +29,20 @@ public class CustomWebApplicationFactory
         builder.UseSetting("Jwt:Audience", "TaskFlow.Tests");
         builder.UseSetting("Jwt:ExpirationMinutes", "60");
 
-        // Replace PostgreSQL with an isolated in-memory database.
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<DbContextOptions<TaskFlowDbContext>>();
+            // Remove the original PostgreSQL configuration.
+            services.RemoveAll<
+                IDbContextOptionsConfiguration<TaskFlowDbContext>
+            >();
+
+            services.RemoveAll<
+                DbContextOptions<TaskFlowDbContext>
+            >();
+
             services.RemoveAll<TaskFlowDbContext>();
 
+            // Register the InMemory provider for integration tests.
             services.AddDbContext<TaskFlowDbContext>(options =>
             {
                 options.UseInMemoryDatabase(_databaseName);
