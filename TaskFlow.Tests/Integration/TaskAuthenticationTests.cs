@@ -205,4 +205,78 @@ public class TaskAuthenticationTests
 
         return authResponse;
     }
+
+[Fact]
+public async Task Login_WithIncorrectPassword_ReturnsUnauthorized()
+{
+    // Arrange
+    var email = $"invalid-login-{Guid.NewGuid():N}@example.com";
+    var correctPassword = "TestPassword123!";
+
+    await RegisterAsync(email, correctPassword);
+
+    // Act
+    var response = await _client.PostAsJsonAsync(
+        "/api/auth/login",
+        new LoginDto
+        {
+            Email = email,
+            Password = "WrongPassword123!"
+        }
+    );
+
+    // Assert
+    Assert.Equal(
+        HttpStatusCode.Unauthorized,
+        response.StatusCode
+    );
+}
+
+[Fact]
+public async Task Register_WithExistingEmail_ReturnsBadRequest()
+{
+    // Arrange
+    var email = $"duplicate-{Guid.NewGuid():N}@example.com";
+    var password = "TestPassword123!";
+
+    await RegisterAsync(email, password);
+
+    // Act
+    var response = await _client.PostAsJsonAsync(
+        "/api/auth/register",
+        new RegisterDto
+        {
+            Email = email,
+            Password = password,
+            ConfirmPassword = password
+        }
+    );
+
+    // Assert
+    Assert.Equal(
+        HttpStatusCode.BadRequest,
+        response.StatusCode
+    );
+}
+
+[Fact]
+public async Task GetTasks_WithMalformedJwt_ReturnsUnauthorized()
+{
+    // Arrange
+    _client.DefaultRequestHeaders.Authorization =
+        new AuthenticationHeaderValue(
+            "Bearer",
+            "this-is-not-a-valid-jwt"
+        );
+
+    // Act
+    var response = await _client.GetAsync("/api/tasks");
+
+    // Assert
+    Assert.Equal(
+        HttpStatusCode.Unauthorized,
+        response.StatusCode
+    );
+}
+
 }
