@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaskFlow.Api.Data;
@@ -20,21 +19,17 @@ public class CustomWebApplicationFactory
     {
         builder.UseEnvironment("Testing");
 
-        builder.ConfigureAppConfiguration((context, config) =>
-        {
-            var testConfiguration = new Dictionary<string, string?>
-            {
-                ["Jwt:Key"] = Convert.ToBase64String(
-                    System.Security.Cryptography.RandomNumberGenerator.GetBytes(64)
-                ),
-                ["Jwt:Issuer"] = "TaskFlow.Tests",
-                ["Jwt:Audience"] = "TaskFlow.Tests",
-                ["Jwt:ExpirationMinutes"] = "60"
-            };
+        // Supply JWT settings specifically for the test host.
+        var jwtKey = Convert.ToBase64String(
+            System.Security.Cryptography.RandomNumberGenerator.GetBytes(64)
+        );
 
-            config.AddInMemoryCollection(testConfiguration);
-        });
+        builder.UseSetting("Jwt:Key", jwtKey);
+        builder.UseSetting("Jwt:Issuer", "TaskFlow.Tests");
+        builder.UseSetting("Jwt:Audience", "TaskFlow.Tests");
+        builder.UseSetting("Jwt:ExpirationMinutes", "60");
 
+        // Replace PostgreSQL with an isolated in-memory database.
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<TaskFlowDbContext>>();
