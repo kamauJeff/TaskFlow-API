@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using TaskFlow.Api.DTOs;
 using TaskFlow.Api.DTOs.Auth;
 using TaskFlow.Tests.Infrastructure;
 
@@ -38,10 +39,10 @@ public class TaskAuthenticationTests
         var email = $"test-{Guid.NewGuid():N}@example.com";
         var password = "TestPassword123!";
 
-        // Act: Register
+        // Register
         var registerResponse = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new
+            new RegisterDto
             {
                 Email = email,
                 Password = password,
@@ -49,47 +50,159 @@ public class TaskAuthenticationTests
             }
         );
 
-        // Assert: Registration
         Assert.True(
             registerResponse.IsSuccessStatusCode,
             $"Registration failed: {await registerResponse.Content.ReadAsStringAsync()}"
         );
 
-        // Act: Login
-        var loginResponse = await _client.PostAsJsonAsync(
+        // Login
+        var authResponse = await LoginAsync(email, password);
+
+        // Access protected endpoint
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", authResponse.Token);
+
+        var tasksResponse = await _client.GetAsync("/api/tasks");
+
+        Assert.Equal(HttpStatusCode.OK, tasksResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task UserCannotAccessAnotherUsersTasks()
+    {
+        // Arrange: Register two independent users
+        var userAEmail = $"user-a-{Guid.NewGuid():N}@example.com";
+        var userBEmail = $"user-b-{Guid.NewGuid():N}@example.com";
+        var password = "TestPassword123!";
+
+        await RegisterAsync(userAEmail, password);
+        await RegisterAsync(userBEmail, password);
+
+        // Login as User A
+        var userAToken = await LoginAsync(userAEmail, password);
+
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", userAToken.Token);
+
+        // User A creates a task
+        var createResponse = await _client.PostAsJsonAsync(
+            "/api/tasks",
+            new CreateTaskDto
+            {
+                Title = "My private task",
+                Description = "This task belongs to User A."
+            }
+        );
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdTask =
+            await createResponse.Content.ReadFromJsonAsync<TaskResponseDto>();
+
+        Assert.NotNull(createdTask);
+
+        var taskId = createdTask.Id;
+
+        // Login as User B
+        var userBToken = await LoginAsync(userBEmail, password);
+
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", userBToken.Token);
+
+        // Act: User B lists tasks
+        var listResponse = await _client.GetAsync("/api/tasks");
+
+        var taskList =
+            await listResponse.Content.ReadFromJsonAsync<TaskListResponseDto>();
+
+        // Assert: User B cannot see User A's task
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        Assert.NotNull(taskList);
+        Assert.Empty(taskList.Items);
+        Assert.Equal(0, taskList.TotalCount);
+
+        // User B attempts to retrieve User A's task
+        var getResponse = await _client.GetAsync($"/api/tasks/{taskId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
+
+        // User B attempts to update User A's task
+        var updateResponse = await _client.PutAsJsonAsync(
+            $"/api/tasks/{taskId}",
+            new UpdateTaskDto
+            {
+                Title = "Unauthorized modification",
+                Description = "User B should not change this.",
+                IsCompleted = true
+            }
+        );
+
+        Assert.Equal(HttpStatusCode.NotFound, updateResponse.StatusCode);
+
+        // User B attempts to delete User A's task
+        var deleteResponse = await _client.DeleteAsync(
+            $"/api/tasks/{taskId}"
+        );
+
+        Assert.Equal(HttpStatusCode.NotFound, deleteResponse.StatusCode);
+
+        // Verify User A's task still exists and remains unchanged
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", userAToken.Token);
+
+        var ownerResponse = await _client.GetAsync(
+            $"/api/tasks/{taskId}"
+        );
+
+        Assert.Equal(HttpStatusCode.OK, ownerResponse.StatusCode);
+
+        var ownerTask =
+            await ownerResponse.Content.ReadFromJsonAsync<TaskResponseDto>();
+
+        Assert.NotNull(ownerTask);
+        Assert.Equal("My private task", ownerTask.Title);
+        Assert.False(ownerTask.IsCompleted);
+    }
+
+    private async Task RegisterAsync(string email, string password)
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterDto
+            {
+                Email = email,
+                Password = password,
+                ConfirmPassword = password
+            }
+        );
+
+        Assert.True(
+            response.IsSuccessStatusCode,
+            $"Registration failed: {await response.Content.ReadAsStringAsync()}"
+        );
+    }
+
+    private async Task<AuthResponseDto> LoginAsync(
+        string email,
+        string password)
+    {
+        var response = await _client.PostAsJsonAsync(
             "/api/auth/login",
-            new
+            new LoginDto
             {
                 Email = email,
                 Password = password
             }
         );
 
-        // Assert: Login
-        Assert.Equal(
-            HttpStatusCode.OK,
-            loginResponse.StatusCode
-        );
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var authResponse =
-            await loginResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
+            await response.Content.ReadFromJsonAsync<AuthResponseDto>();
 
         Assert.NotNull(authResponse);
         Assert.False(string.IsNullOrWhiteSpace(authResponse.Token));
 
-        // Act: Access protected endpoint using JWT
-        _client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue(
-                "Bearer",
-                authResponse.Token
-            );
-
-        var tasksResponse = await _client.GetAsync("/api/tasks");
-
-        // Assert: Authenticated access
-        Assert.Equal(
-            HttpStatusCode.OK,
-            tasksResponse.StatusCode
-        );
+        return authResponse;
     }
 }
