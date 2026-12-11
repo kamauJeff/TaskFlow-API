@@ -22,7 +22,8 @@ builder.Services.AddDbContext<TaskFlowDbContext>(options =>
 // ASP.NET Core Identity
 builder.Services
     .AddIdentityCore<ApplicationUser>()
-    .AddEntityFrameworkStores<TaskFlowDbContext>();
+    .AddEntityFrameworkStores<TaskFlowDbContext>()
+    .AddDefaultTokenProviders();
 
 // JWT configuration
 var jwtKey = builder.Configuration["Jwt:Key"]
