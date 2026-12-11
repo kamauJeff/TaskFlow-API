@@ -100,24 +100,4 @@ public class AuthService : IAuthService
             Email = user.Email ?? string.Empty
         };
     }
-
-    public async Task<IdentityResult?> ResetPasswordAsync(
-        string email,
-        string newPassword)
-    {
-        var user = await _userManager.FindByEmailAsync(email);
-
-        if (user == null)
-        {
-            return null;
-        }
-
-        var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
-
-        return await _userManager.ResetPasswordAsync(
-            user,
-            resetToken,
-            newPassword
-        );
-    }
 }
