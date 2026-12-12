@@ -1,0 +1,52 @@
+
+services:
+  db:
+    image: postgres:19
+    container_name: taskflow-compose-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: TaskFlowComposeDb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "5435:5432"
+
+    volumes:
+      - taskflow-compose-data:/var/lib/postgresql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d TaskFlowComposeDb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: taskflow-compose-api
+    restart: unless-stopped
+
+    ports:
+      - "5223:8080"
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=TaskFlowComposeDb;Username=postgres;Password=${POSTGRES_PASSWORD}"
+
+      Jwt__Key: ${JWT_KEY}
+      Jwt__Issuer: TaskFlow.Api
+      Jwt__Audience: TaskFlow.Client
+      Jwt__ExpirationMinutes: 60
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  taskflow-compose-data:
