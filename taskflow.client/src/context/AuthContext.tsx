@@ -9,9 +9,10 @@ import {
 import type { ReactNode } from 'react';
 
 import { authService } from '../services/authService';
+import { taskService } from '../services/taskService';
+import { ApiError } from '../services/api';
 
 import type {
-  AuthResponse,
   LoginRequest,
   RegisterRequest,
 } from '../types/auth';
@@ -37,17 +38,45 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('taskflow_token');
+    async function restoreSession(): Promise<void> {
+      const token = authService.getToken();
 
-    if (token) {
-      setIsAuthenticated(true);
+      if (!token) {
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        // Ask the backend to verify the stored JWT.
+        await taskService.getAll({
+          page: 1,
+          pageSize: 1,
+        });
+
+        setUser(authService.getEmail());
+        setIsAuthenticated(true);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          // The backend rejected the token.
+          authService.logout();
+          setUser(null);
+          setIsAuthenticated(false);
+        } else {
+          // API unavailable or another unexpected failure.
+          // Preserve the token so it can be checked again later.
+          setUser(null);
+          setIsAuthenticated(false);
+        }
+      } finally {
+        setIsLoading(false);
+      }
     }
 
-    setIsLoading(false);
+    void restoreSession();
   }, []);
 
   async function login(data: LoginRequest): Promise<void> {
-    const response: AuthResponse = await authService.login(data);
+    const response = await authService.login(data);
 
     setUser(response.email);
     setIsAuthenticated(true);
