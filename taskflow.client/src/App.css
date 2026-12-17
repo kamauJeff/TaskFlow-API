@@ -1242,3 +1242,84 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+/* =========================================================
+   CREATE TASK FORM
+   ========================================================= */
+
+.create-task-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+
+  margin: 0 25px 24px;
+  padding: 22px;
+
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.create-task-form h3 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.create-task-form .form-group {
+  width: 100%;
+  margin: 0;
+}
+
+.create-task-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 90px;
+  resize: vertical;
+}
+
+.add-task-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+
+  min-height: 42px;
+  padding: 11px 20px;
+
+  border: none;
+  border-radius: var(--radius-sm);
+
+  background: var(--color-primary);
+  color: #ffffff;
+
+  font-size: 13px;
+  font-weight: 650;
+
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    transform var(--transition);
+}
+
+.add-task-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+}
+
+.add-task-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+@media (max-width: 650px) {
+  .create-task-form {
+    margin: 0 14px 18px;
+    padding: 16px;
+  }
+
+  .create-task-form .add-task-button {
+    width: 100%;
+  }
+}
