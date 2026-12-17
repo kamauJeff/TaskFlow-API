@@ -720,3 +720,122 @@ button.task-status:disabled {
   cursor: wait;
   opacity: 0.65;
 }
+
+/* Task editing and deletion */
+
+.edit-task-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.edit-task-form .form-group {
+  margin-bottom: 0;
+}
+
+.edit-task-form input,
+.edit-task-form textarea {
+  width: 100%;
+}
+
+.edit-task-actions,
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-actions {
+  margin-top: 8px;
+}
+
+.save-task-button,
+.cancel-edit-button,
+.edit-task-button,
+.delete-task-button {
+  border: none;
+  border-radius: 7px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.save-task-button {
+  background: #4f46e5;
+  color: white;
+}
+
+.cancel-edit-button {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.edit-task-button {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.delete-task-button {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.save-task-button:hover,
+.cancel-edit-button:hover,
+.edit-task-button:hover,
+.delete-task-button:hover {
+  transform: translateY(-1px);
+  opacity: 0.85;
+}
+
+.save-task-button:disabled,
+.cancel-edit-button:disabled,
+.edit-task-button:disabled,
+.delete-task-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.task-meta {
+  align-items: flex-end;
+}
+
+button.task-status {
+  border: none;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+button.task-status:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+
+button.task-status:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+@media (max-width: 650px) {
+  .task-row {
+    flex-wrap: wrap;
+  }
+
+  .task-information {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .task-meta {
+    width: 100%;
+    margin-left: 40px;
+    align-items: flex-start;
+  }
+
+  .edit-task-form {
+    min-width: 0;
+  }
+}

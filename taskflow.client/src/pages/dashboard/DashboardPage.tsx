@@ -21,9 +21,16 @@ export default function DashboardPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isCreating, setIsCreating] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
 
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [deletingTaskIds, setDeletingTaskIds] = useState<number[]>([]);
   const [updatingTaskIds, setUpdatingTaskIds] = useState<number[]>([]);
+
+  const [successMessage, setSuccessMessage] = useState('');
 
   const loadTasks = useCallback(async () => {
     try {
@@ -83,6 +90,111 @@ export default function DashboardPage() {
       );
     } finally {
       setIsCreating(false);
+    }
+  }
+
+  function handleStartEditing(task: Task): void {
+    setEditingTaskId(task.id);
+    setEditTitle(task.title);
+    setEditDescription(task.description);
+    setError('');
+    setSuccessMessage('');
+  }
+
+  function handleCancelEditing(): void {
+    setEditingTaskId(null);
+    setEditTitle('');
+    setEditDescription('');
+  }
+
+  async function handleSaveEdit(
+    event: React.FormEvent<HTMLFormElement>,
+    task: Task,
+  ): Promise<void> {
+    event.preventDefault();
+
+    if (!editTitle.trim()) {
+      setError('Task title cannot be empty.');
+      return;
+    }
+
+    setError('');
+    setSuccessMessage('');
+    setIsSavingEdit(true);
+
+    try {
+      const updatedTask = await taskService.update(task.id, {
+        title: editTitle.trim(),
+        description: editDescription.trim(),
+        isCompleted: task.isCompleted,
+      });
+
+      setTasks((currentTasks) =>
+        currentTasks.map((currentTask) =>
+          currentTask.id === updatedTask.id
+            ? updatedTask
+            : currentTask,
+        ),
+      );
+
+      handleCancelEditing();
+      setSuccessMessage('Task updated successfully.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to update the task. Please try again.',
+      );
+    } finally {
+      setIsSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteTask(task: Task): Promise<void> {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setError('');
+    setSuccessMessage('');
+
+    setDeletingTaskIds((currentIds) => [
+      ...currentIds,
+      task.id,
+    ]);
+
+    try {
+      await taskService.delete(task.id);
+
+      setTasks((currentTasks) =>
+        currentTasks.filter(
+          (currentTask) => currentTask.id !== task.id,
+        ),
+      );
+
+      setTotalCount((currentCount) =>
+        Math.max(0, currentCount - 1),
+      );
+
+      if (editingTaskId === task.id) {
+        handleCancelEditing();
+      }
+
+      setSuccessMessage('Task deleted successfully.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to delete the task. Please try again.',
+      );
+    } finally {
+      setDeletingTaskIds((currentIds) =>
+        currentIds.filter((id) => id !== task.id),
+      );
     }
   }
 
@@ -317,9 +429,7 @@ export default function DashboardPage() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-description">
-                  Description
-                </label>
+                <label htmlFor="task-description">Description</label>
                 <textarea
                   id="task-description"
                   value={description}
@@ -370,6 +480,8 @@ export default function DashboardPage() {
             <div className="task-list">
               {tasks.map((task) => {
                 const isUpdating = updatingTaskIds.includes(task.id);
+                const isDeleting = deletingTaskIds.includes(task.id);
+                const isEditing = editingTaskId === task.id;
 
                 return (
                   <article className="task-row" key={task.id}>
@@ -381,18 +493,16 @@ export default function DashboardPage() {
                           : 'is-pending'
                       }`}
                       onClick={() => void handleToggleTask(task)}
-                      disabled={isUpdating}
+                      disabled={isUpdating || isDeleting || isEditing}
                       aria-label={
                         task.isCompleted
                           ? `Reopen ${task.title}`
                           : `Complete ${task.title}`
                       }
                       title={
-                        isUpdating
-                          ? 'Updating task...'
-                          : task.isCompleted
-                            ? 'Reopen task'
-                            : 'Mark as completed'
+                        task.isCompleted
+                          ? 'Reopen task'
+                          : 'Mark as completed'
                       }
                     >
                       {isUpdating
@@ -403,33 +513,120 @@ export default function DashboardPage() {
                     </button>
 
                     <div className="task-information">
-                      <h3
-                        className={
-                          task.isCompleted
-                            ? 'task-title completed'
-                            : 'task-title'
-                        }
-                      >
-                        {task.title}
-                      </h3>
+                      {isEditing ? (
+                        <form
+                          className="edit-task-form"
+                          onSubmit={(event) =>
+                            void handleSaveEdit(event, task)
+                          }
+                        >
+                          <div className="form-group">
+                            <label htmlFor={`edit-title-${task.id}`}>
+                              Task title
+                            </label>
+                            <input
+                              id={`edit-title-${task.id}`}
+                              type="text"
+                              value={editTitle}
+                              onChange={(event) =>
+                                setEditTitle(event.target.value)
+                              }
+                              maxLength={200}
+                              required
+                              autoFocus
+                            />
+                          </div>
 
-                      <p>
-                        {task.description || 'No description provided.'}
-                      </p>
+                          <div className="form-group">
+                            <label htmlFor={`edit-description-${task.id}`}>
+                              Description
+                            </label>
+                            <textarea
+                              id={`edit-description-${task.id}`}
+                              value={editDescription}
+                              onChange={(event) =>
+                                setEditDescription(event.target.value)
+                              }
+                              rows={3}
+                            />
+                          </div>
+
+                          <div className="edit-task-actions">
+                            <button
+                              type="submit"
+                              className="save-task-button"
+                              disabled={isSavingEdit}
+                            >
+                              {isSavingEdit ? 'Saving...' : 'Save changes'}
+                            </button>
+
+                            <button
+                              type="button"
+                              className="cancel-edit-button"
+                              onClick={handleCancelEditing}
+                              disabled={isSavingEdit}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <h3
+                            className={
+                              task.isCompleted
+                                ? 'task-title completed'
+                                : 'task-title'
+                            }
+                          >
+                            {task.title}
+                          </h3>
+
+                          <p>
+                            {task.description || 'No description provided.'}
+                          </p>
+                        </>
+                      )}
                     </div>
 
                     <div className="task-meta">
-                      <span
-                        className={`task-badge ${
-                          task.isCompleted
-                            ? 'badge-completed'
-                            : 'badge-pending'
-                        }`}
-                      >
-                        {task.isCompleted ? 'Completed' : 'Pending'}
-                      </span>
+                      {!isEditing && (
+                        <>
+                          <span
+                            className={`task-badge ${
+                              task.isCompleted
+                                ? 'badge-completed'
+                                : 'badge-pending'
+                            }`}
+                          >
+                            {task.isCompleted ? 'Completed' : 'Pending'}
+                          </span>
 
-                      <time>{formatDate(task.createdAt)}</time>
+                          <time>{formatDate(task.createdAt)}</time>
+                        </>
+                      )}
+
+                      <div className="task-actions">
+                        {!isEditing && (
+                          <button
+                            type="button"
+                            className="edit-task-button"
+                            onClick={() => handleStartEditing(task)}
+                            disabled={isUpdating || isDeleting}
+                          >
+                            Edit
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          className="delete-task-button"
+                          onClick={() => void handleDeleteTask(task)}
+                          disabled={isDeleting || isUpdating || isEditing}
+                        >
+                          {isDeleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
