@@ -4,13 +4,19 @@ const API_BASE_URL = '/api';
 const TOKEN_KEY = 'taskflow_token';
 
 export class ApiError extends Error {
+  public readonly status: number;
+  public readonly errors?: Record<string, string[]>;
+
   constructor(
-    public status: number,
+    status: number,
     message: string,
-    public errors?: Record<string, string[]>,
+    errors?: Record<string, string[]>,
   ) {
     super(message);
+
     this.name = 'ApiError';
+    this.status = status;
+    this.errors = errors;
   }
 }
 
