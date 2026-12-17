@@ -8,21 +8,43 @@ import { taskService } from '../../services/taskService';
 
 import type { Task } from '../../types/task';
 
+type TaskStatusFilter = 'all' | 'completed' | 'pending';
+
+type TaskSortOption =
+  | 'newest'
+  | 'oldest'
+  | 'title-asc'
+  | 'title-desc';
+
+const PAGE_SIZE = 10;
+
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+
+  const [statusFilter, setStatusFilter] =
+    useState<TaskStatusFilter>('all');
+
+  const [sortOption, setSortOption] =
+    useState<TaskSortOption>('newest');
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
-  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [editingTaskId, setEditingTaskId] =
+    useState<number | null>(null);
+
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -32,16 +54,41 @@ export default function DashboardPage() {
 
   const [successMessage, setSuccessMessage] = useState('');
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
   const loadTasks = useCallback(async () => {
+    setIsLoading(true);
+
     try {
       setError('');
 
       const response = await taskService.getAll({
-        page: 1,
-        pageSize: 100,
-        sortBy: 'createdAt',
-        descending: true,
+        page,
+        pageSize: PAGE_SIZE,
+        search: appliedSearch || undefined,
+        isCompleted:
+          statusFilter === 'all'
+            ? undefined
+            : statusFilter === 'completed',
+        sortBy: sortOption.startsWith('title')
+          ? 'title'
+          : 'createdAt',
+        descending:
+          sortOption === 'newest' ||
+          sortOption === 'title-desc',
       });
+
+      // If the current page becomes empty after deleting
+      // its last task, move back one page.
+      if (
+        response.items.length === 0 &&
+        page > 1 &&
+        response.totalCount > 0
+      ) {
+        setTotalCount(response.totalCount);
+        setPage((currentPage) => currentPage - 1);
+        return;
+      }
 
       setTasks(response.items);
       setTotalCount(response.totalCount);
@@ -54,16 +101,41 @@ export default function DashboardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [page, appliedSearch, statusFilter, sortOption]);
 
   useEffect(() => {
     void loadTasks();
   }, [loadTasks]);
 
+  function handleSearch(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+
+    setSuccessMessage('');
+    setPage(1);
+    setAppliedSearch(searchTerm.trim());
+  }
+
+  function handleStatusFilter(value: TaskStatusFilter): void {
+    setStatusFilter(value);
+    setPage(1);
+    setSuccessMessage('');
+  }
+
+  function handleSort(value: TaskSortOption): void {
+    setSortOption(value);
+    setPage(1);
+    setSuccessMessage('');
+  }
+
   async function handleCreateTask(
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
+
+    if (!title.trim()) {
+      setError('Task title cannot be empty.');
+      return;
+    }
 
     setError('');
     setSuccessMessage('');
@@ -79,9 +151,13 @@ export default function DashboardPage() {
       setDescription('');
       setShowCreateForm(false);
 
-      await loadTasks();
-
       setSuccessMessage('Task created successfully.');
+
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        await loadTasks();
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -185,6 +261,8 @@ export default function DashboardPage() {
       }
 
       setSuccessMessage('Task deleted successfully.');
+
+      await loadTasks();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -336,13 +414,15 @@ export default function DashboardPage() {
         <section className="stats-grid">
           <article className="stat-card">
             <div className="stat-card-top">
-              <span className="stat-label">Total tasks</span>
+              <span className="stat-label">Matching tasks</span>
               <span className="stat-icon total-icon">▤</span>
             </div>
             <strong className="stat-value">
               {isLoading ? '—' : totalCount}
             </strong>
-            <span className="stat-description">All your tasks</span>
+            <span className="stat-description">
+              Tasks matching your filters
+            </span>
           </article>
 
           <article className="stat-card">
@@ -354,7 +434,7 @@ export default function DashboardPage() {
               {isLoading ? '—' : completedTasks}
             </strong>
             <span className="stat-description">
-              Completed tasks in loaded results
+              Completed on this page
             </span>
           </article>
 
@@ -367,7 +447,7 @@ export default function DashboardPage() {
               {isLoading ? '—' : pendingTasks}
             </strong>
             <span className="stat-description">
-              Tasks awaiting completion
+              Pending on this page
             </span>
           </article>
 
@@ -380,7 +460,7 @@ export default function DashboardPage() {
               {isLoading ? '—' : `${completionRate}%`}
             </strong>
             <span className="stat-description">
-              Based on loaded results
+              Based on this page
             </span>
           </article>
         </section>
@@ -388,13 +468,11 @@ export default function DashboardPage() {
         <section className="tasks-panel" id="tasks">
           <div className="tasks-panel-header">
             <div>
-              <h2>Recent tasks</h2>
-              <p>Your latest tasks from TaskFlow.</p>
+              <h2>My tasks</h2>
+              <p>Manage, search and organize your tasks.</p>
             </div>
 
             <div className="tasks-header-actions">
-              <span className="task-count">{totalCount} total</span>
-
               <button
                 className="add-task-button"
                 onClick={() => {
@@ -407,6 +485,79 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+
+          <div className="task-filters">
+            <form
+              className="task-search-form"
+              onSubmit={handleSearch}
+            >
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(event) =>
+                  setSearchTerm(event.target.value)
+                }
+                placeholder="Search tasks..."
+                aria-label="Search tasks"
+              />
+
+              <button type="submit" className="search-button">
+                Search
+              </button>
+            </form>
+
+            <div className="task-filter-controls">
+              <div className="filter-group">
+                <label htmlFor="status-filter">Status</label>
+                <select
+                  id="status-filter"
+                  value={statusFilter}
+                  onChange={(event) =>
+                    handleStatusFilter(
+                      event.target.value as TaskStatusFilter,
+                    )
+                  }
+                >
+                  <option value="all">All tasks</option>
+                  <option value="pending">Pending</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+
+              <div className="filter-group">
+                <label htmlFor="sort-filter">Sort by</label>
+                <select
+                  id="sort-filter"
+                  value={sortOption}
+                  onChange={(event) =>
+                    handleSort(event.target.value as TaskSortOption)
+                  }
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                  <option value="title-asc">Title A–Z</option>
+                  <option value="title-desc">Title Z–A</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {appliedSearch && (
+            <div className="active-search">
+              Searching for: <strong>{appliedSearch}</strong>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setAppliedSearch('');
+                  setPage(1);
+                }}
+              >
+                Clear search
+              </button>
+            </div>
+          )}
 
           {showCreateForm && (
             <form
@@ -429,7 +580,9 @@ export default function DashboardPage() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="task-description">Description</label>
+                <label htmlFor="task-description">
+                  Description
+                </label>
                 <textarea
                   id="task-description"
                   value={description}
@@ -471,8 +624,10 @@ export default function DashboardPage() {
 
           {!isLoading && !error && tasks.length === 0 && (
             <div className="dashboard-message">
-              <h3>No tasks yet</h3>
-              <p>Your tasks will appear here when you create them.</p>
+              <h3>No tasks found</h3>
+              <p>
+                Try changing your search or filters, or create a new task.
+              </p>
             </div>
           )}
 
@@ -538,7 +693,9 @@ export default function DashboardPage() {
                           </div>
 
                           <div className="form-group">
-                            <label htmlFor={`edit-description-${task.id}`}>
+                            <label
+                              htmlFor={`edit-description-${task.id}`}
+                            >
                               Description
                             </label>
                             <textarea
@@ -557,7 +714,9 @@ export default function DashboardPage() {
                               className="save-task-button"
                               disabled={isSavingEdit}
                             >
-                              {isSavingEdit ? 'Saving...' : 'Save changes'}
+                              {isSavingEdit
+                                ? 'Saving...'
+                                : 'Save changes'}
                             </button>
 
                             <button
@@ -622,7 +781,9 @@ export default function DashboardPage() {
                           type="button"
                           className="delete-task-button"
                           onClick={() => void handleDeleteTask(task)}
-                          disabled={isDeleting || isUpdating || isEditing}
+                          disabled={
+                            isDeleting || isUpdating || isEditing
+                          }
                         >
                           {isDeleting ? 'Deleting...' : 'Delete'}
                         </button>
@@ -634,10 +795,34 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {!isLoading && !error && totalCount > tasks.length && (
-            <p className="task-list-note">
-              Showing the latest {tasks.length} of {totalCount} tasks.
-            </p>
+          {!isLoading && !error && totalCount > 0 && (
+            <div className="pagination">
+              <span>
+                Page {page} of {totalPages} · {totalCount} matching tasks
+              </span>
+
+              <div className="pagination-buttons">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPage((currentPage) => currentPage - 1)
+                  }
+                  disabled={page <= 1 || isLoading}
+                >
+                  Previous
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPage((currentPage) => currentPage + 1)
+                  }
+                  disabled={page >= totalPages || isLoading}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           )}
         </section>
       </main>
