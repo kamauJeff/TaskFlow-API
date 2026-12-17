@@ -1,13 +1,23 @@
 
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/api';
 
+interface LoginLocationState {
+  message?: string;
+}
+
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const navigationState =
+    location.state as LoginLocationState | null;
+
+  const successMessage = navigationState?.message;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,10 +33,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({
-        email,
-        password,
-      });
+      await login({ email, password });
 
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -48,10 +55,15 @@ export default function LoginPage() {
           <p>Sign in to continue to TaskFlow.</p>
         </header>
 
+        {successMessage && (
+          <p className="form-success" role="status">
+            {successMessage}
+          </p>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="email">Email address</label>
-
             <input
               id="email"
               type="email"
@@ -65,7 +77,6 @@ export default function LoginPage() {
 
           <div className="form-group">
             <label htmlFor="password">Password</label>
-
             <input
               id="password"
               type="password"
@@ -90,8 +101,7 @@ export default function LoginPage() {
 
         <footer className="auth-footer">
           <p>
-            Don't have an account?{' '}
-            <Link to="/register">Create one</Link>
+            Don't have an account? <Link to="/register">Create one</Link>
           </p>
         </footer>
       </section>
