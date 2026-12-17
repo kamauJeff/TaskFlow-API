@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { useAuth } from '../../context/AuthContext';
@@ -17,43 +17,120 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+
+  const [updatingTaskIds, setUpdatingTaskIds] = useState<number[]>([]);
+
+  const loadTasks = useCallback(async () => {
+    try {
+      setError('');
+
+      const response = await taskService.getAll({
+        page: 1,
+        pageSize: 100,
+        sortBy: 'createdAt',
+        descending: true,
+      });
+
+      setTasks(response.items);
+      setTotalCount(response.totalCount);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to load your tasks. Please try again.',
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let isActive = true;
+    void loadTasks();
+  }, [loadTasks]);
 
-    async function loadTasks(): Promise<void> {
-      try {
-        const response = await taskService.getAll({
-          page: 1,
-          pageSize: 100,
-          sortBy: 'createdAt',
-          descending: true,
-        });
+  async function handleCreateTask(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
 
-        if (isActive) {
-          setTasks(response.items);
-          setTotalCount(response.totalCount);
-        }
-      } catch (err) {
-        if (isActive) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : 'Unable to load your tasks. Please try again.',
-          );
-        }
-      } finally {
-        if (isActive) {
-          setIsLoading(false);
-        }
-      }
+    setError('');
+    setSuccessMessage('');
+    setIsCreating(true);
+
+    try {
+      await taskService.create({
+        title: title.trim(),
+        description: description.trim(),
+      });
+
+      setTitle('');
+      setDescription('');
+      setShowCreateForm(false);
+
+      await loadTasks();
+
+      setSuccessMessage('Task created successfully.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to create your task. Please try again.',
+      );
+    } finally {
+      setIsCreating(false);
+    }
+  }
+
+  async function handleToggleTask(task: Task): Promise<void> {
+    if (updatingTaskIds.includes(task.id)) {
+      return;
     }
 
-    void loadTasks();
+    setError('');
+    setSuccessMessage('');
 
-    return () => {
-      isActive = false;
-    };
-  }, []);
+    setUpdatingTaskIds((currentIds) => [
+      ...currentIds,
+      task.id,
+    ]);
+
+    try {
+      const updatedTask = await taskService.update(task.id, {
+        title: task.title,
+        description: task.description,
+        isCompleted: !task.isCompleted,
+      });
+
+      setTasks((currentTasks) =>
+        currentTasks.map((currentTask) =>
+          currentTask.id === updatedTask.id
+            ? updatedTask
+            : currentTask,
+        ),
+      );
+
+      setSuccessMessage(
+        updatedTask.isCompleted
+          ? 'Task marked as completed.'
+          : 'Task reopened successfully.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to update the task. Please try again.',
+      );
+    } finally {
+      setUpdatingTaskIds((currentIds) =>
+        currentIds.filter((id) => id !== task.id),
+      );
+    }
+  }
 
   function handleLogout(): void {
     logout();
@@ -153,9 +230,7 @@ export default function DashboardPage() {
             <strong className="stat-value">
               {isLoading ? '—' : totalCount}
             </strong>
-            <span className="stat-description">
-              All your tasks
-            </span>
+            <span className="stat-description">All your tasks</span>
           </article>
 
           <article className="stat-card">
@@ -202,25 +277,85 @@ export default function DashboardPage() {
           <div className="tasks-panel-header">
             <div>
               <h2>Recent tasks</h2>
-              <p>
-                Your latest tasks from TaskFlow.
-              </p>
+              <p>Your latest tasks from TaskFlow.</p>
             </div>
 
-            <span className="task-count">
-              {totalCount} total
-            </span>
+            <div className="tasks-header-actions">
+              <span className="task-count">{totalCount} total</span>
+
+              <button
+                className="add-task-button"
+                onClick={() => {
+                  setShowCreateForm(!showCreateForm);
+                  setError('');
+                  setSuccessMessage('');
+                }}
+              >
+                {showCreateForm ? 'Cancel' : '+ Add task'}
+              </button>
+            </div>
           </div>
 
-          {isLoading && (
-            <div className="dashboard-message">
-              Loading your tasks...
-            </div>
+          {showCreateForm && (
+            <form
+              className="create-task-form"
+              onSubmit={handleCreateTask}
+            >
+              <h3>Create a new task</h3>
+
+              <div className="form-group">
+                <label htmlFor="task-title">Task title</label>
+                <input
+                  id="task-title"
+                  type="text"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder="e.g. Learn React fundamentals"
+                  maxLength={200}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="task-description">
+                  Description
+                </label>
+                <textarea
+                  id="task-description"
+                  value={description}
+                  onChange={(event) =>
+                    setDescription(event.target.value)
+                  }
+                  placeholder="Describe what needs to be done..."
+                  rows={3}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="add-task-button"
+                disabled={isCreating}
+              >
+                {isCreating ? 'Creating task...' : 'Create task'}
+              </button>
+            </form>
+          )}
+
+          {successMessage && (
+            <p className="task-success" role="status">
+              {successMessage}
+            </p>
           )}
 
           {!isLoading && error && (
             <div className="dashboard-error" role="alert">
               {error}
+            </div>
+          )}
+
+          {isLoading && (
+            <div className="dashboard-message">
+              Loading your tasks...
             </div>
           )}
 
@@ -233,43 +368,72 @@ export default function DashboardPage() {
 
           {!isLoading && !error && tasks.length > 0 && (
             <div className="task-list">
-              {tasks.map((task) => (
-                <article className="task-row" key={task.id}>
-                  <div
-                    className={`task-status ${
-                      task.isCompleted ? 'is-completed' : 'is-pending'
-                    }`}
-                  >
-                    {task.isCompleted ? '✓' : '○'}
-                  </div>
+              {tasks.map((task) => {
+                const isUpdating = updatingTaskIds.includes(task.id);
 
-                  <div className="task-information">
-                    <h3
-                      className={
-                        task.isCompleted ? 'task-title completed' : 'task-title'
+                return (
+                  <article className="task-row" key={task.id}>
+                    <button
+                      type="button"
+                      className={`task-status ${
+                        task.isCompleted
+                          ? 'is-completed'
+                          : 'is-pending'
+                      }`}
+                      onClick={() => void handleToggleTask(task)}
+                      disabled={isUpdating}
+                      aria-label={
+                        task.isCompleted
+                          ? `Reopen ${task.title}`
+                          : `Complete ${task.title}`
+                      }
+                      title={
+                        isUpdating
+                          ? 'Updating task...'
+                          : task.isCompleted
+                            ? 'Reopen task'
+                            : 'Mark as completed'
                       }
                     >
-                      {task.title}
-                    </h3>
+                      {isUpdating
+                        ? '...'
+                        : task.isCompleted
+                          ? '✓'
+                          : '○'}
+                    </button>
 
-                    <p>
-                      {task.description || 'No description provided.'}
-                    </p>
-                  </div>
+                    <div className="task-information">
+                      <h3
+                        className={
+                          task.isCompleted
+                            ? 'task-title completed'
+                            : 'task-title'
+                        }
+                      >
+                        {task.title}
+                      </h3>
 
-                  <div className="task-meta">
-                    <span
-                      className={`task-badge ${
-                        task.isCompleted ? 'badge-completed' : 'badge-pending'
-                      }`}
-                    >
-                      {task.isCompleted ? 'Completed' : 'Pending'}
-                    </span>
+                      <p>
+                        {task.description || 'No description provided.'}
+                      </p>
+                    </div>
 
-                    <time>{formatDate(task.createdAt)}</time>
-                  </div>
-                </article>
-              ))}
+                    <div className="task-meta">
+                      <span
+                        className={`task-badge ${
+                          task.isCompleted
+                            ? 'badge-completed'
+                            : 'badge-pending'
+                        }`}
+                      >
+                        {task.isCompleted ? 'Completed' : 'Pending'}
+                      </span>
+
+                      <time>{formatDate(task.createdAt)}</time>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
 
@@ -283,4 +447,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-

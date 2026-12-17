@@ -705,3 +705,18 @@
     grid-template-columns: 1fr;
   }
 }
+
+button.task-status {
+  border: none;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+button.task-status:hover:not(:disabled) {
+  transform: scale(1.12);
+}
+
+button.task-status:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
