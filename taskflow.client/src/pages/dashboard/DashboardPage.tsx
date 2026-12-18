@@ -11,6 +11,7 @@ import { useTasks } from '../../hooks/useTasks';
 import TaskFilters from '../../components/dashboard/TaskFilters';
 import DashboardStats from '../../components/dashboard/DashboardStats';
 import TaskItem from '../../components/dashboard/TaskItem';
+import CreateTaskForm from '../../components/dashboard/CreateTaskForm';
 
 import type { Task } from '../../types/task';
 
@@ -40,8 +41,6 @@ export default function DashboardPage() {
   } = useTasks();
 
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
   const [editingTaskId, setEditingTaskId] =
@@ -82,13 +81,12 @@ export default function DashboardPage() {
   }
 
   async function handleCreateTask(
-    event: FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    event.preventDefault();
-
-    if (!title.trim()) {
+    taskTitle: string,
+    taskDescription: string,
+  ): Promise<boolean> {
+    if (!taskTitle.trim()) {
       setError('Task title cannot be empty.');
-      return;
+      return false;
     }
 
     setError('');
@@ -97,14 +95,11 @@ export default function DashboardPage() {
 
     try {
       await taskService.create({
-        title: title.trim(),
-        description: description.trim(),
+        title: taskTitle.trim(),
+        description: taskDescription.trim(),
       });
 
-      setTitle('');
-      setDescription('');
       setShowCreateForm(false);
-
       setSuccessMessage('Task created successfully.');
 
       if (page !== 1) {
@@ -112,12 +107,16 @@ export default function DashboardPage() {
       } else {
         await loadTasks();
       }
+
+      return true;
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
           : 'Unable to create your task. Please try again.',
       );
+
+      return false;
     } finally {
       setIsCreating(false);
     }
@@ -376,48 +375,10 @@ export default function DashboardPage() {
           />
 
           {showCreateForm && (
-            <form
-              className="create-task-form"
-              onSubmit={handleCreateTask}
-            >
-              <h3>Create a new task</h3>
-
-              <div className="form-group">
-                <label htmlFor="task-title">Task title</label>
-                <input
-                  id="task-title"
-                  type="text"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="e.g. Learn React fundamentals"
-                  maxLength={200}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="task-description">
-                  Description
-                </label>
-                <textarea
-                  id="task-description"
-                  value={description}
-                  onChange={(event) =>
-                    setDescription(event.target.value)
-                  }
-                  placeholder="Describe what needs to be done..."
-                  rows={3}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="add-task-button"
-                disabled={isCreating}
-              >
-                {isCreating ? 'Creating task...' : 'Create task'}
-              </button>
-            </form>
+            <CreateTaskForm
+              isCreating={isCreating}
+              onCreate={handleCreateTask}
+            />
           )}
 
           {successMessage && (
