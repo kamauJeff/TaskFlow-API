@@ -8,6 +8,7 @@ import { ApiError } from '../../services/api';
 import { taskService } from '../../services/taskService';
 
 import { useTasks } from '../../hooks/useTasks';
+import TaskFilters from '../../components/dashboard/TaskFilters';
 
 import type { Task } from '../../types/task';
 
@@ -55,7 +56,6 @@ export default function DashboardPage() {
 
   function handleSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-
     setSuccessMessage('');
     applySearch(searchTerm);
   }
@@ -71,6 +71,11 @@ export default function DashboardPage() {
     value: 'newest' | 'oldest' | 'title-asc' | 'title-desc',
   ): void {
     changeSortOption(value);
+    setSuccessMessage('');
+  }
+
+  function handleClearSearch(): void {
+    clearSearch();
     setSuccessMessage('');
   }
 
@@ -153,11 +158,8 @@ export default function DashboardPage() {
       });
 
       handleCancelEditing();
-
       setSuccessMessage('Task updated successfully.');
 
-      // Reload from the server so search, sorting and filtering
-      // remain consistent after the edit.
       await loadTasks();
     } catch (err) {
       setError(
@@ -195,9 +197,6 @@ export default function DashboardPage() {
       }
 
       setSuccessMessage('Task deleted successfully.');
-
-      // The hook handles moving back a page if the current
-      // page becomes empty after deletion.
       await loadTasks();
     } catch (err) {
       setError(
@@ -238,8 +237,6 @@ export default function DashboardPage() {
           : 'Task reopened successfully.',
       );
 
-      // Reload so a task that no longer matches the active
-      // status filter or search is removed from the list.
       await loadTasks();
     } catch (err) {
       setError(
@@ -418,86 +415,17 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="task-filters">
-            <form
-              className="task-search-form"
-              onSubmit={handleSearch}
-            >
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(event) =>
-                  setSearchTerm(event.target.value)
-                }
-                placeholder="Search tasks..."
-                aria-label="Search tasks"
-              />
-
-              <button type="submit" className="search-button">
-                Search
-              </button>
-            </form>
-
-            <div className="task-filter-controls">
-              <div className="filter-group">
-                <label htmlFor="status-filter">Status</label>
-                <select
-                  id="status-filter"
-                  value={statusFilter}
-                  onChange={(event) =>
-                    handleFilterChange(
-                      event.target.value as
-                        | 'all'
-                        | 'completed'
-                        | 'pending',
-                    )
-                  }
-                >
-                  <option value="all">All tasks</option>
-                  <option value="pending">Pending</option>
-                  <option value="completed">Completed</option>
-                </select>
-              </div>
-
-              <div className="filter-group">
-                <label htmlFor="sort-filter">Sort by</label>
-                <select
-                  id="sort-filter"
-                  value={sortOption}
-                  onChange={(event) =>
-                    handleSortChange(
-                      event.target.value as
-                        | 'newest'
-                        | 'oldest'
-                        | 'title-asc'
-                        | 'title-desc',
-                    )
-                  }
-                >
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                  <option value="title-asc">Title A–Z</option>
-                  <option value="title-desc">Title Z–A</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {appliedSearch && (
-            <div className="active-search">
-              Searching for: <strong>{appliedSearch}</strong>
-
-              <button
-                type="button"
-                onClick={() => {
-                  clearSearch();
-                  setSuccessMessage('');
-                }}
-              >
-                Clear search
-              </button>
-            </div>
-          )}
+          <TaskFilters
+            searchTerm={searchTerm}
+            appliedSearch={appliedSearch}
+            statusFilter={statusFilter}
+            sortOption={sortOption}
+            onSearchTermChange={setSearchTerm}
+            onSearch={handleSearch}
+            onStatusFilterChange={handleFilterChange}
+            onSortChange={handleSortChange}
+            onClearSearch={handleClearSearch}
+          />
 
           {showCreateForm && (
             <form
