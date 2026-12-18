@@ -16,6 +16,7 @@ import TaskPagination from '../../components/dashboard/TaskPagination';
 
 import DashboardSidebar from '../../components/layout/DashboardSidebar';
 import DashboardHeader from '../../components/layout/DashboardHeader';
+import DashboardLayout from '../../components/layout/DashboardLayout';
 
 import type { Task } from '../../types/task';
 
@@ -271,123 +272,123 @@ export default function DashboardPage() {
       : 0;
 
   return (
-    <div className="dashboard-layout">
-      <DashboardSidebar
-        user={user}
-        onLogout={handleLogout}
+    <DashboardLayout
+      sidebar={
+        <DashboardSidebar
+          user={user}
+          onLogout={handleLogout}
+        />
+      }
+    >
+      <DashboardHeader
+        eyebrow="OVERVIEW"
+        title="Dashboard"
+        subtitle="Here's what's happening with your tasks."
       />
 
-      <main className="dashboard-main">
-        <DashboardHeader
-          eyebrow="OVERVIEW"
-          title="Dashboard"
-          subtitle="Here's what's happening with your tasks."
-        />
+      <DashboardStats
+        totalCount={totalCount}
+        completedTasks={completedTasks}
+        pendingTasks={pendingTasks}
+        completionRate={completionRate}
+        isLoading={isLoading}
+      />
 
-        <DashboardStats
-          totalCount={totalCount}
-          completedTasks={completedTasks}
-          pendingTasks={pendingTasks}
-          completionRate={completionRate}
-          isLoading={isLoading}
-        />
-
-        <section className="tasks-panel" id="tasks">
-          <div className="tasks-panel-header">
-            <div>
-              <h2>My tasks</h2>
-              <p>Manage, search and organize your tasks.</p>
-            </div>
-
-            <div className="tasks-header-actions">
-              <button
-                className="add-task-button"
-                onClick={() => {
-                  setShowCreateForm(!showCreateForm);
-                  setError('');
-                  setSuccessMessage('');
-                }}
-              >
-                {showCreateForm ? 'Cancel' : '+ Add task'}
-              </button>
-            </div>
+      <section className="tasks-panel" id="tasks">
+        <div className="tasks-panel-header">
+          <div>
+            <h2>My tasks</h2>
+            <p>Manage, search and organize your tasks.</p>
           </div>
 
-          <TaskFilters
-            searchTerm={searchTerm}
-            appliedSearch={appliedSearch}
-            statusFilter={statusFilter}
-            sortOption={sortOption}
-            onSearchTermChange={setSearchTerm}
-            onSearch={handleSearch}
-            onStatusFilterChange={handleFilterChange}
-            onSortChange={handleSortChange}
-            onClearSearch={handleClearSearch}
+          <div className="tasks-header-actions">
+            <button
+              className="add-task-button"
+              onClick={() => {
+                setShowCreateForm(!showCreateForm);
+                setError('');
+                setSuccessMessage('');
+              }}
+            >
+              {showCreateForm ? 'Cancel' : '+ Add task'}
+            </button>
+          </div>
+        </div>
+
+        <TaskFilters
+          searchTerm={searchTerm}
+          appliedSearch={appliedSearch}
+          statusFilter={statusFilter}
+          sortOption={sortOption}
+          onSearchTermChange={setSearchTerm}
+          onSearch={handleSearch}
+          onStatusFilterChange={handleFilterChange}
+          onSortChange={handleSortChange}
+          onClearSearch={handleClearSearch}
+        />
+
+        {showCreateForm && (
+          <CreateTaskForm
+            isCreating={isCreating}
+            onCreate={handleCreateTask}
           />
+        )}
 
-          {showCreateForm && (
-            <CreateTaskForm
-              isCreating={isCreating}
-              onCreate={handleCreateTask}
-            />
-          )}
+        {successMessage && (
+          <p className="task-success" role="status">
+            {successMessage}
+          </p>
+        )}
 
-          {successMessage && (
-            <p className="task-success" role="status">
-              {successMessage}
+        {!isLoading && error && (
+          <div className="dashboard-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {isLoading && (
+          <div className="dashboard-message">
+            Loading your tasks...
+          </div>
+        )}
+
+        {!isLoading && !error && tasks.length === 0 && (
+          <div className="dashboard-message">
+            <h3>No tasks found</h3>
+            <p>
+              Try changing your search or filters, or create a new task.
             </p>
-          )}
+          </div>
+        )}
 
-          {!isLoading && error && (
-            <div className="dashboard-error" role="alert">
-              {error}
-            </div>
-          )}
+        {!isLoading && !error && tasks.length > 0 && (
+          <div className="task-list">
+            {tasks.map((task) => (
+              <TaskItem
+                key={task.id}
+                task={task}
+                isUpdating={updatingTaskIds.includes(task.id)}
+                isDeleting={deletingTaskIds.includes(task.id)}
+                isEditing={editingTaskId === task.id}
+                isSavingEdit={isSavingEdit}
+                onToggle={handleToggleTask}
+                onStartEditing={handleStartEditing}
+                onSaveEdit={handleSaveEdit}
+                onCancelEditing={handleCancelEditing}
+                onDelete={handleDeleteTask}
+              />
+            ))}
+          </div>
+        )}
 
-          {isLoading && (
-            <div className="dashboard-message">
-              Loading your tasks...
-            </div>
-          )}
-
-          {!isLoading && !error && tasks.length === 0 && (
-            <div className="dashboard-message">
-              <h3>No tasks found</h3>
-              <p>
-                Try changing your search or filters, or create a new task.
-              </p>
-            </div>
-          )}
-
-          {!isLoading && !error && tasks.length > 0 && (
-            <div className="task-list">
-              {tasks.map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  isUpdating={updatingTaskIds.includes(task.id)}
-                  isDeleting={deletingTaskIds.includes(task.id)}
-                  isEditing={editingTaskId === task.id}
-                  isSavingEdit={isSavingEdit}
-                  onToggle={handleToggleTask}
-                  onStartEditing={handleStartEditing}
-                  onSaveEdit={handleSaveEdit}
-                  onCancelEditing={handleCancelEditing}
-                  onDelete={handleDeleteTask}
-                />
-              ))}
-            </div>
-          )}
-
-          <TaskPagination
-            page={page}
-            totalPages={totalPages}
-            totalCount={totalCount}
-            isLoading={isLoading}
-            onPageChange={setPage}
-          />
-        </section>
-      </main>
-    </div>
+        <TaskPagination
+          page={page}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          isLoading={isLoading}
+          onPageChange={setPage}
+        />
+      </section>
+    </DashboardLayout>
   );
 }
