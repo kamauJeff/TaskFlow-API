@@ -9,6 +9,7 @@ import { taskService } from '../../services/taskService';
 
 import { useTasks } from '../../hooks/useTasks';
 import TaskFilters from '../../components/dashboard/TaskFilters';
+import DashboardStats from '../../components/dashboard/DashboardStats';
 
 import type { Task } from '../../types/task';
 
@@ -340,59 +341,13 @@ export default function DashboardPage() {
           </div>
         </header>
 
-        <section className="stats-grid">
-          <article className="stat-card">
-            <div className="stat-card-top">
-              <span className="stat-label">Matching tasks</span>
-              <span className="stat-icon total-icon">▤</span>
-            </div>
-            <strong className="stat-value">
-              {isLoading ? '—' : totalCount}
-            </strong>
-            <span className="stat-description">
-              Tasks matching your filters
-            </span>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-card-top">
-              <span className="stat-label">Completed</span>
-              <span className="stat-icon completed-icon">✓</span>
-            </div>
-            <strong className="stat-value">
-              {isLoading ? '—' : completedTasks}
-            </strong>
-            <span className="stat-description">
-              Completed on this page
-            </span>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-card-top">
-              <span className="stat-label">Pending</span>
-              <span className="stat-icon pending-icon">◷</span>
-            </div>
-            <strong className="stat-value">
-              {isLoading ? '—' : pendingTasks}
-            </strong>
-            <span className="stat-description">
-              Pending on this page
-            </span>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-card-top">
-              <span className="stat-label">Completion rate</span>
-              <span className="stat-icon rate-icon">%</span>
-            </div>
-            <strong className="stat-value">
-              {isLoading ? '—' : `${completionRate}%`}
-            </strong>
-            <span className="stat-description">
-              Based on this page
-            </span>
-          </article>
-        </section>
+        <DashboardStats
+          totalCount={totalCount}
+          completedTasks={completedTasks}
+          pendingTasks={pendingTasks}
+          completionRate={completionRate}
+          isLoading={isLoading}
+        />
 
         <section className="tasks-panel" id="tasks">
           <div className="tasks-panel-header">
