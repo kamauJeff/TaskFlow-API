@@ -1,7 +1,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/api';
@@ -12,6 +12,10 @@ import TaskFilters from '../../components/dashboard/TaskFilters';
 import DashboardStats from '../../components/dashboard/DashboardStats';
 import TaskItem from '../../components/dashboard/TaskItem';
 import CreateTaskForm from '../../components/dashboard/CreateTaskForm';
+import TaskPagination from '../../components/dashboard/TaskPagination';
+
+import DashboardSidebar from '../../components/layout/DashboardSidebar';
+import DashboardHeader from '../../components/layout/DashboardHeader';
 
 import type { Task } from '../../types/task';
 
@@ -199,7 +203,7 @@ export default function DashboardPage() {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Unable to delete the task. Please try again.',
+          : 'Unable to delete your task. Please try again.',
       );
     } finally {
       setDeletingTaskIds((currentIds) =>
@@ -268,66 +272,17 @@ export default function DashboardPage() {
 
   return (
     <div className="dashboard-layout">
-      <aside className="dashboard-sidebar">
-        <Link to="/dashboard" className="dashboard-brand">
-          <span className="brand-icon">T</span>
-          <span>TaskFlow</span>
-        </Link>
-
-        <div className="sidebar-section">
-          <p className="sidebar-heading">WORKSPACE</p>
-
-          <Link to="/dashboard" className="sidebar-link active">
-            <span>▦</span>
-            Dashboard
-          </Link>
-
-          <a href="#tasks" className="sidebar-link">
-            <span>☷</span>
-            My Tasks
-          </a>
-        </div>
-
-        <div className="sidebar-bottom">
-          <div className="sidebar-user">
-            <div className="user-avatar">
-              {user?.charAt(0).toUpperCase() ?? 'U'}
-            </div>
-
-            <div className="user-details">
-              <strong>Signed in</strong>
-              <span title={user ?? ''}>{user ?? 'User'}</span>
-            </div>
-          </div>
-
-          <button
-            className="logout-button"
-            onClick={handleLogout}
-          >
-            Sign out
-          </button>
-        </div>
-      </aside>
+      <DashboardSidebar
+        user={user}
+        onLogout={handleLogout}
+      />
 
       <main className="dashboard-main">
-        <header className="dashboard-header">
-          <div>
-            <p className="dashboard-eyebrow">OVERVIEW</p>
-            <h1>Dashboard</h1>
-            <p className="dashboard-subtitle">
-              Here's what's happening with your tasks.
-            </p>
-          </div>
-
-          <div className="dashboard-date">
-            {new Date().toLocaleDateString(undefined, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            })}
-          </div>
-        </header>
+        <DashboardHeader
+          eyebrow="OVERVIEW"
+          title="Dashboard"
+          subtitle="Here's what's happening with your tasks."
+        />
 
         <DashboardStats
           totalCount={totalCount}
@@ -424,35 +379,13 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {!isLoading && !error && totalCount > 0 && (
-            <div className="pagination">
-              <span>
-                Page {page} of {totalPages} · {totalCount} matching tasks
-              </span>
-
-              <div className="pagination-buttons">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPage((currentPage) => currentPage - 1)
-                  }
-                  disabled={page <= 1 || isLoading}
-                >
-                  Previous
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPage((currentPage) => currentPage + 1)
-                  }
-                  disabled={page >= totalPages || isLoading}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <TaskPagination
+            page={page}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            isLoading={isLoading}
+            onPageChange={setPage}
+          />
         </section>
       </main>
     </div>
