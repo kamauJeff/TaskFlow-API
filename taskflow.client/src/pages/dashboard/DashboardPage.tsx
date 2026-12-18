@@ -1,41 +1,40 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/api';
 import { taskService } from '../../services/taskService';
 
+import { useTasks } from '../../hooks/useTasks';
+
 import type { Task } from '../../types/task';
-
-type TaskStatusFilter = 'all' | 'completed' | 'pending';
-
-type TaskSortOption =
-  | 'newest'
-  | 'oldest'
-  | 'title-asc'
-  | 'title-desc';
-
-const PAGE_SIZE = 10;
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [page, setPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const [searchTerm, setSearchTerm] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
-
-  const [statusFilter, setStatusFilter] =
-    useState<TaskStatusFilter>('all');
-
-  const [sortOption, setSortOption] =
-    useState<TaskSortOption>('newest');
+  const {
+    tasks,
+    totalCount,
+    page,
+    setPage,
+    totalPages,
+    isLoading,
+    error,
+    setError,
+    searchTerm,
+    setSearchTerm,
+    appliedSearch,
+    statusFilter,
+    sortOption,
+    loadTasks,
+    applySearch,
+    changeStatusFilter,
+    changeSortOption,
+    clearSearch,
+  } = useTasks();
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState('');
@@ -54,81 +53,29 @@ export default function DashboardPage() {
 
   const [successMessage, setSuccessMessage] = useState('');
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-  const loadTasks = useCallback(async () => {
-    setIsLoading(true);
-
-    try {
-      setError('');
-
-      const response = await taskService.getAll({
-        page,
-        pageSize: PAGE_SIZE,
-        search: appliedSearch || undefined,
-        isCompleted:
-          statusFilter === 'all'
-            ? undefined
-            : statusFilter === 'completed',
-        sortBy: sortOption.startsWith('title')
-          ? 'title'
-          : 'createdAt',
-        descending:
-          sortOption === 'newest' ||
-          sortOption === 'title-desc',
-      });
-
-      // If the current page becomes empty after deleting
-      // its last task, move back one page.
-      if (
-        response.items.length === 0 &&
-        page > 1 &&
-        response.totalCount > 0
-      ) {
-        setTotalCount(response.totalCount);
-        setPage((currentPage) => currentPage - 1);
-        return;
-      }
-
-      setTasks(response.items);
-      setTotalCount(response.totalCount);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Unable to load your tasks. Please try again.',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, appliedSearch, statusFilter, sortOption]);
-
-  useEffect(() => {
-    void loadTasks();
-  }, [loadTasks]);
-
-  function handleSearch(event: React.FormEvent<HTMLFormElement>): void {
+  function handleSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
 
     setSuccessMessage('');
-    setPage(1);
-    setAppliedSearch(searchTerm.trim());
+    applySearch(searchTerm);
   }
 
-  function handleStatusFilter(value: TaskStatusFilter): void {
-    setStatusFilter(value);
-    setPage(1);
+  function handleFilterChange(
+    value: 'all' | 'completed' | 'pending',
+  ): void {
+    changeStatusFilter(value);
     setSuccessMessage('');
   }
 
-  function handleSort(value: TaskSortOption): void {
-    setSortOption(value);
-    setPage(1);
+  function handleSortChange(
+    value: 'newest' | 'oldest' | 'title-asc' | 'title-desc',
+  ): void {
+    changeSortOption(value);
     setSuccessMessage('');
   }
 
   async function handleCreateTask(
-    event: React.FormEvent<HTMLFormElement>,
+    event: FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
 
@@ -184,7 +131,7 @@ export default function DashboardPage() {
   }
 
   async function handleSaveEdit(
-    event: React.FormEvent<HTMLFormElement>,
+    event: FormEvent<HTMLFormElement>,
     task: Task,
   ): Promise<void> {
     event.preventDefault();
@@ -199,22 +146,19 @@ export default function DashboardPage() {
     setIsSavingEdit(true);
 
     try {
-      const updatedTask = await taskService.update(task.id, {
+      await taskService.update(task.id, {
         title: editTitle.trim(),
         description: editDescription.trim(),
         isCompleted: task.isCompleted,
       });
 
-      setTasks((currentTasks) =>
-        currentTasks.map((currentTask) =>
-          currentTask.id === updatedTask.id
-            ? updatedTask
-            : currentTask,
-        ),
-      );
-
       handleCancelEditing();
+
       setSuccessMessage('Task updated successfully.');
+
+      // Reload from the server so search, sorting and filtering
+      // remain consistent after the edit.
+      await loadTasks();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -246,22 +190,14 @@ export default function DashboardPage() {
     try {
       await taskService.delete(task.id);
 
-      setTasks((currentTasks) =>
-        currentTasks.filter(
-          (currentTask) => currentTask.id !== task.id,
-        ),
-      );
-
-      setTotalCount((currentCount) =>
-        Math.max(0, currentCount - 1),
-      );
-
       if (editingTaskId === task.id) {
         handleCancelEditing();
       }
 
       setSuccessMessage('Task deleted successfully.');
 
+      // The hook handles moving back a page if the current
+      // page becomes empty after deletion.
       await loadTasks();
     } catch (err) {
       setError(
@@ -296,19 +232,15 @@ export default function DashboardPage() {
         isCompleted: !task.isCompleted,
       });
 
-      setTasks((currentTasks) =>
-        currentTasks.map((currentTask) =>
-          currentTask.id === updatedTask.id
-            ? updatedTask
-            : currentTask,
-        ),
-      );
-
       setSuccessMessage(
         updatedTask.isCompleted
           ? 'Task marked as completed.'
           : 'Task reopened successfully.',
       );
+
+      // Reload so a task that no longer matches the active
+      // status filter or search is removed from the list.
+      await loadTasks();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -513,8 +445,11 @@ export default function DashboardPage() {
                   id="status-filter"
                   value={statusFilter}
                   onChange={(event) =>
-                    handleStatusFilter(
-                      event.target.value as TaskStatusFilter,
+                    handleFilterChange(
+                      event.target.value as
+                        | 'all'
+                        | 'completed'
+                        | 'pending',
                     )
                   }
                 >
@@ -530,7 +465,13 @@ export default function DashboardPage() {
                   id="sort-filter"
                   value={sortOption}
                   onChange={(event) =>
-                    handleSort(event.target.value as TaskSortOption)
+                    handleSortChange(
+                      event.target.value as
+                        | 'newest'
+                        | 'oldest'
+                        | 'title-asc'
+                        | 'title-desc',
+                    )
                   }
                 >
                   <option value="newest">Newest first</option>
@@ -549,9 +490,8 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSearchTerm('');
-                  setAppliedSearch('');
-                  setPage(1);
+                  clearSearch();
+                  setSuccessMessage('');
                 }}
               >
                 Clear search
@@ -742,7 +682,8 @@ export default function DashboardPage() {
                           </h3>
 
                           <p>
-                            {task.description || 'No description provided.'}
+                            {task.description ||
+                              'No description provided.'}
                           </p>
                         </>
                       )}
@@ -758,7 +699,9 @@ export default function DashboardPage() {
                                 : 'badge-pending'
                             }`}
                           >
-                            {task.isCompleted ? 'Completed' : 'Pending'}
+                            {task.isCompleted
+                              ? 'Completed'
+                              : 'Pending'}
                           </span>
 
                           <time>{formatDate(task.createdAt)}</time>
