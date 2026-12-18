@@ -2,25 +2,24 @@
 import type { FormEvent } from 'react';
 
 import type { Task } from '../../types/task';
+import EditTaskForm from './EditTaskForm';
 
 interface TaskItemProps {
   task: Task;
   isUpdating: boolean;
   isDeleting: boolean;
   isEditing: boolean;
-  editTitle: string;
-  editDescription: string;
   isSavingEdit: boolean;
   onToggle: (task: Task) => Promise<void>;
   onStartEditing: (task: Task) => void;
   onSaveEdit: (
     event: FormEvent<HTMLFormElement>,
     task: Task,
+    title: string,
+    description: string,
   ) => Promise<void>;
   onCancelEditing: () => void;
   onDelete: (task: Task) => Promise<void>;
-  onEditTitleChange: (value: string) => void;
-  onEditDescriptionChange: (value: string) => void;
 }
 
 export default function TaskItem({
@@ -28,16 +27,12 @@ export default function TaskItem({
   isUpdating,
   isDeleting,
   isEditing,
-  editTitle,
-  editDescription,
   isSavingEdit,
   onToggle,
   onStartEditing,
   onSaveEdit,
   onCancelEditing,
   onDelete,
-  onEditTitleChange,
-  onEditDescriptionChange,
 }: TaskItemProps) {
   function formatDate(date: string): string {
     return new Date(date).toLocaleDateString(undefined, {
@@ -72,62 +67,12 @@ export default function TaskItem({
 
       <div className="task-information">
         {isEditing ? (
-          <form
-            className="edit-task-form"
-            onSubmit={(event) => void onSaveEdit(event, task)}
-          >
-            <div className="form-group">
-              <label htmlFor={`edit-title-${task.id}`}>
-                Task title
-              </label>
-
-              <input
-                id={`edit-title-${task.id}`}
-                type="text"
-                value={editTitle}
-                onChange={(event) =>
-                  onEditTitleChange(event.target.value)
-                }
-                maxLength={200}
-                required
-                autoFocus
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`edit-description-${task.id}`}>
-                Description
-              </label>
-
-              <textarea
-                id={`edit-description-${task.id}`}
-                value={editDescription}
-                onChange={(event) =>
-                  onEditDescriptionChange(event.target.value)
-                }
-                rows={3}
-              />
-            </div>
-
-            <div className="edit-task-actions">
-              <button
-                type="submit"
-                className="save-task-button"
-                disabled={isSavingEdit}
-              >
-                {isSavingEdit ? 'Saving...' : 'Save changes'}
-              </button>
-
-              <button
-                type="button"
-                className="cancel-edit-button"
-                onClick={onCancelEditing}
-                disabled={isSavingEdit}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+          <EditTaskForm
+            task={task}
+            isSaving={isSavingEdit}
+            onSave={onSaveEdit}
+            onCancel={onCancelEditing}
+          />
         ) : (
           <>
             <h3

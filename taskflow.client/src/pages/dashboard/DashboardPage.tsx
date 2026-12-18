@@ -46,8 +46,6 @@ export default function DashboardPage() {
   const [editingTaskId, setEditingTaskId] =
     useState<number | null>(null);
 
-  const [editTitle, setEditTitle] = useState('');
-  const [editDescription, setEditDescription] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [deletingTaskIds, setDeletingTaskIds] = useState<number[]>([]);
@@ -124,25 +122,23 @@ export default function DashboardPage() {
 
   function handleStartEditing(task: Task): void {
     setEditingTaskId(task.id);
-    setEditTitle(task.title);
-    setEditDescription(task.description);
     setError('');
     setSuccessMessage('');
   }
 
   function handleCancelEditing(): void {
     setEditingTaskId(null);
-    setEditTitle('');
-    setEditDescription('');
   }
 
   async function handleSaveEdit(
     event: FormEvent<HTMLFormElement>,
     task: Task,
+    title: string,
+    description: string,
   ): Promise<void> {
     event.preventDefault();
 
-    if (!editTitle.trim()) {
+    if (!title.trim()) {
       setError('Task title cannot be empty.');
       return;
     }
@@ -153,8 +149,8 @@ export default function DashboardPage() {
 
     try {
       await taskService.update(task.id, {
-        title: editTitle.trim(),
-        description: editDescription.trim(),
+        title: title.trim(),
+        description: description.trim(),
         isCompleted: task.isCompleted,
       });
 
@@ -417,16 +413,12 @@ export default function DashboardPage() {
                   isUpdating={updatingTaskIds.includes(task.id)}
                   isDeleting={deletingTaskIds.includes(task.id)}
                   isEditing={editingTaskId === task.id}
-                  editTitle={editTitle}
-                  editDescription={editDescription}
                   isSavingEdit={isSavingEdit}
                   onToggle={handleToggleTask}
                   onStartEditing={handleStartEditing}
                   onSaveEdit={handleSaveEdit}
                   onCancelEditing={handleCancelEditing}
                   onDelete={handleDeleteTask}
-                  onEditTitleChange={setEditTitle}
-                  onEditDescriptionChange={setEditDescription}
                 />
               ))}
             </div>
